@@ -1,0 +1,565 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#D54827">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ローン試算">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style>
+</head>
+<body>
+<title>住宅ローン返済シミュレーター</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Inter:wght@500;600;700&display=swap">
+<style>
+/* Layout: 左に条件入力、右に返済額 → 金利一覧 → 年次表。スマホでは縦積み。A4はcanvasで別描画 */
+:root{
+  --bg:#FBF6F2; --panel:#FFFFFF; --ink:#231815; --sub:#6A5D57; --line:#EADBD2;
+  --accent:#D54827; --accent-soft:#FBEDE5; --on-accent:#FFFFFF;
+  --fix:#2F6F8F; --ok:#2E7D4F; --warn:#B7791F; --bad:#C0392B; --logo-filter:none;
+  --jp:"BIZ UDPGothic","Hiragino Sans","Yu Gothic",sans-serif;
+  --num:"Inter","BIZ UDPGothic","Hiragino Sans",sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#1B1614; --panel:#25201D; --ink:#F3ECE8; --sub:#B8A9A2; --line:#3A312C;
+  --accent:#EE6A49; --accent-soft:#3A2520; --on-accent:#1B1614; --fix:#6FB3D3; --ok:#5FC08A; --warn:#E3A84A; --bad:#EF6B5C; --logo-filter:invert(1) hue-rotate(180deg); color-scheme:dark }}
+:root[data-theme="dark"]{
+  --bg:#1B1614; --panel:#25201D; --ink:#F3ECE8; --sub:#B8A9A2; --line:#3A312C;
+  --accent:#EE6A49; --accent-soft:#3A2520; --on-accent:#1B1614; --fix:#6FB3D3; --ok:#5FC08A; --warn:#E3A84A; --bad:#EF6B5C; --logo-filter:invert(1) hue-rotate(180deg); color-scheme:dark }
+
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--jp);font-size:15px;line-height:1.7}
+.wrap{max-width:1180px;margin:0 auto;padding-block:24px 48px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px;margin-bottom:18px}
+h1{font-size:24px;margin:0;line-height:1.3}
+.logo{display:block;height:32px;width:auto;margin-bottom:8px;filter:var(--logo-filter)}
+.printbox{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.btn{font:700 15px var(--jp);padding:10px 20px;border-radius:8px;border:0;background:var(--accent);color:var(--on-accent);cursor:pointer}
+.btn:disabled{opacity:.6;cursor:wait}
+.btn.ghost{background:transparent;color:var(--accent);box-shadow:inset 0 0 0 1.5px var(--accent)}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.printonly{display:none}
+@page{size:A4;margin:0}
+@media print{.wrap{display:none}.printonly{display:block}.printonly img{display:block;width:210mm;height:296mm}}
+.btn:focus-visible,.pick:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#pstat{font-size:12px;color:var(--sub);min-height:1.4em;text-align:right}
+.grid{display:grid;grid-template-columns:320px minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}.printbox{align-items:flex-start}#pstat{text-align:left}}
+
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
+.form{display:grid;gap:18px}
+fieldset{border:0;margin:0;padding:0;display:grid;gap:10px;min-width:0}
+legend{font-weight:700;font-size:13px;color:var(--accent);letter-spacing:.06em;margin-bottom:6px;padding:0}
+.f{display:grid;grid-template-columns:1fr 118px;align-items:center;gap:8px}
+.f label{font-size:14px}
+.f .in{display:flex;align-items:center;gap:4px}
+input[type=number],input[type=text]{width:100%;min-width:0;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+input[type=number]{font:600 15px var(--num);text-align:right;font-variant-numeric:tabular-nums}
+input[type=text]{font:14px var(--jp)}
+.u{font-size:12px;color:var(--sub);white-space:nowrap}
+input[type=range]{width:100%;accent-color:var(--accent)}
+select{width:100%;font:14px var(--jp);padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px}
+.chk input{accent-color:var(--accent);width:18px;height:18px}
+input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.hint{font-size:12px;color:var(--sub);margin:0}
+.hint.warn{color:var(--bad)}
+
+main{min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
+.result{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:0;padding:0;overflow:hidden}
+@media (max-width:640px){.result{grid-template-columns:minmax(0,1fr)}}
+.result .main{background:var(--accent-soft);padding:20px}
+.result .side{padding:20px;display:grid;gap:10px;align-content:center}
+.lbl{font-size:13px;color:var(--sub)}
+.using{font-size:13px;font-weight:700;color:var(--accent)}
+.big{font:700 44px/1.1 var(--num);font-variant-numeric:tabular-nums;margin-top:2px;overflow-wrap:anywhere}
+.big span,.mid span{font:400 14px var(--jp);color:var(--sub);margin-left:4px}
+.mid{font:700 24px/1.2 var(--num);font-variant-numeric:tabular-nums}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin:0}
+.stats div{border-top:2px solid var(--line);padding-top:8px}
+.stats dt{font-size:12px;color:var(--sub)}
+.stats dd{margin:0;font:700 18px var(--num);font-variant-numeric:tabular-nums}
+.stats dd small{font:400 12px var(--jp);color:var(--sub)}
+.pill{display:inline-block;font:700 11px var(--jp);padding:1px 8px;border-radius:99px;background:var(--pc);color:var(--on-accent);margin-left:6px;vertical-align:middle}
+
+h3{font-size:16px;margin:0 0 2px}
+.lead{color:var(--sub);font-size:13px;margin:0 0 12px}
+.tblwrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:8px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+th{font-weight:700;color:var(--sub);font-size:12px;background:var(--bg)}
+td:first-child,th:first-child{text-align:left}
+#board table{min-width:620px}
+#board td:first-child{white-space:normal}
+#board b{display:block;font-size:14px}
+#board .plan{font-size:12px;color:var(--sub)}
+#board .note{font-size:11px;color:var(--sub)}
+#board a{color:var(--sub)}
+#board input{width:84px;display:inline-block}
+#board .pay{font:700 16px var(--num)}
+#board tr.sel td{background:var(--accent-soft)}
+.linkbtn{font:700 12px var(--jp);border:0;background:none;color:var(--accent);text-decoration:underline;cursor:pointer;padding:0 4px}
+#rateStat{font-weight:700;color:var(--ink);margin-right:6px}
+#rateStat.warn{color:var(--bad)}
+.pick{font:700 12px var(--jp);padding:5px 12px;border-radius:99px;border:1px solid var(--accent);background:transparent;color:var(--accent);cursor:pointer}
+tr.sel .pick{background:var(--accent);color:var(--on-accent)}
+#sched table{min-width:560px}
+#sched td{font-family:var(--num)}
+tr.ded td{background:var(--accent-soft)}
+details summary{cursor:pointer;font-weight:700;font-size:16px}
+details[open] summary{margin-bottom:10px}
+.notes{font-size:12px;color:var(--sub);display:grid;gap:4px}
+.notes p{margin:0}
+#preview img{width:100%;max-width:560px;border:1px solid var(--line);display:block;margin-top:8px}
+</style>
+
+<div class="printonly"><img id="printimg" alt=""></div>
+<div class="wrap" lang="ja">
+<header>
+  <h1><img class="logo" id="logo" alt="アーキ HOMELIFE GROUP" src="data:image/png;base64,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hWTeTnILRgmL64nr/4DilHIAejXGIiIi5VKM9CYJQ1nvmTajvThUuaFwKs5FRGTWmghpu7av7NsaExEREWbdITf0GhwH5mf5fWKkobaW2rGCinMRERERERGRG4zB6Rz8Z4NFGU8CXA4FzmnERURERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERETuyjQEUm4O4aPNLCimtHhCY4iUPGVoZISLTx9n1MA1SiIiIiIiouJcqsaujXQUI79mzgIAy/FBUkPPtg8ZutPf6dnINyKssRSzwBDw/c4DnLzb93qvneWhhscs0GGw0qDZoQ4jdRi1wEWgt1RiTzrCgWeOMzKV3+H9jWwJ8DQpLddd2Z/U5/j5ln1cnOzvHlxHy2X4KsaK6/51scb528cPc/zmP/+rzSysK/GiO8umM87B2BdL/KrrCP1X/l13B183WOtOwBhJnO89cYgTU/l6761nWw62OzQDuPGuDbCz6xTDV1+nDax040ukLJ7WRRHYUZ/wwZZ9DE58na4IXRZpms6XiYEffHqAw69Cej/X6JvPkltwkmUeaI+RZZ7QHFLqPcEtMuqBPuBkbQ1HH9tDv0G85Zp9gpU+wnKg9oYboFNKjdEQuNxS4EzHYcam87N9+Bit6SjtMbCawAJ36s0peWDI4HQaOBrqOd3VQ/FuX6tnPZtqYKzeOTHdn+PK3y8aowsjJ6//+z2PsC7UsTCNhCv/zlNiDgrFwMjYCGdPPcnlV1+/v9dJRERERO5PTkNQ3UqwxozfAdom2toeAx/DnYtznC8G5/NuBIfzScK7cOfifO9m5o2mfA7n18zYgrMao9F9YnLIJ2aJIqk753MJR3Lz6HlvIz9Omjh6t8ImMZ4g5ffcWHq16DIOFQochMmL88HABjNedWfd9cNSNHY4nLy50Asl5mN8DXiU6a0W+H5NE3vgWnEOvODwBYycGX3FhHdgasV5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">住宅ローン返済シミュレーター</h1>
+  <div class="printbox">
+    <div class="btns"><button class="btn ghost" id="prbtn" type="button" hidden>A4でそのまま印刷</button><button class="btn" id="pbtn" type="button">A4のPDFを保存</button></div>
+    <div id="pstat" role="status"></div>
+  </div>
+</header>
+
+<div class="grid">
+  <form class="panel form" id="form" autocomplete="off">
+    <fieldset>
+      <legend>借入の条件</legend>
+      <div class="f"><label for="amt">借入額</label><div class="in"><input type="number" id="amt" min="100" max="20000" step="10" value="4000"><span class="u">万円</span></div></div>
+      <input type="range" id="amtR" min="1000" max="8000" step="50" value="4000" aria-label="借入額スライダー">
+      <div class="f"><label for="rate">金利（年）</label><div class="in"><input type="number" id="rate" min="0" max="15" step="0.005" value="1.35"><span class="u">%</span></div></div>
+      <div class="f"><label for="yrs">返済期間</label><div class="in"><input type="number" id="yrs" min="1" max="50" step="1" value="40"><span class="u">年</span></div></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>ボーナス払い</legend>
+      <div class="f"><label for="bon">借入額のうちボーナス返済分</label><div class="in"><input type="number" id="bon" min="0" max="20000" step="10" value="0"><span class="u">万円</span></div></div>
+      <p class="hint" id="bonNote">0のままならボーナス払いなし。年2回（6か月ごと）で計算します。</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>返済比率・減税（任意）</legend>
+      <div class="f"><label for="inc">年収（税込）</label><div class="in"><input type="number" id="inc" min="0" max="9999" step="10" value="600"><span class="u">万円</span></div></div>
+      <div class="f"><label for="inc2">共働きの合算分（配偶者の年収）</label><div class="in"><input type="number" id="inc2" min="0" max="9999" step="10" value="0"><span class="u">万円</span></div></div>
+      <p class="hint" id="incNote"></p>
+      <select id="ht" aria-label="住宅ローン減税の住宅区分">
+        <option value="nintei">減税：認定長期優良・低炭素住宅</option>
+        <option value="zeh">減税：ZEH水準省エネ住宅</option>
+        <option value="sho">減税：省エネ基準適合住宅</option>
+        <option value="none">減税を入れない</option>
+      </select>
+      <label class="chk"><input type="checkbox" id="kid" checked>子育て世帯・若者夫婦世帯</label>
+    </fieldset>
+
+    <fieldset>
+      <legend>印刷に入れる名前（任意）</legend>
+      <div class="f" style="grid-template-columns:70px 1fr"><label for="cust">お客様名</label><div class="in"><input type="text" id="cust" maxlength="20" placeholder="例：山田 太郎"><span class="u">様</span></div></div>
+      <div class="f" style="grid-template-columns:70px 1fr"><label for="staff">担当</label><input type="text" id="staff" maxlength="20" value="小城"></div>
+    </fieldset>
+  </form>
+
+  <main>
+    <section class="panel result" aria-live="polite">
+      <div class="main">
+        <div class="using" id="using"></div>
+        <div class="lbl">毎月の返済額</div>
+        <div class="big" id="oPay"></div>
+      </div>
+      <div class="side" id="oSide"></div>
+    </section>
+
+    <dl class="stats" id="stats"></dl>
+
+    <section class="panel">
+      <h3 id="boardH">金利一覧</h3>
+      <p class="lead"><span id="rateStat"></span>「この金利で計算」を押すと上の返済額に反映します。数字は直接書き換えられます（この端末だけに保存）。<button type="button" class="linkbtn" id="resetRates" hidden>公表値に戻す</button></p>
+      <div class="tblwrap" id="board"></div>
+    </section>
+
+    <section class="panel">
+      <details id="schedD">
+        <summary>年ごとの返済と残高</summary>
+        <div class="tblwrap" id="sched"></div>
+      </details>
+    </section>
+
+    <section class="panel" id="preview" hidden>
+      <h3>A4シート</h3>
+      <p class="lead">この画面ではファイル保存が使えないため、画像を表示しています。</p>
+      <img id="pimg" alt="A4印刷用シート">
+    </section>
+
+    <div class="notes">
+      <p>※元利均等返済の概算です。事務手数料・保証料・団信の上乗せ金利は含みません。変動金利は金利が変わらない前提です。</p>
+      <p>※金利は各金融機関の公表値で、審査や取引条件で変わります。お借入れ時点の金利が適用されます。手数料定率型は借入額×2.2%前後の手数料が別にかかります。</p>
+      <p>※住宅ローン減税は「年末残高（限度額まで）×0.7%」の13年合計。実際は所得税・住民税の納税額が上限です。2026年入居の新築で計算。</p>
+    </div>
+  </main>
+</div>
+</div>
+
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const FALLBACK = {"version": "2026-12", "label": "2026年12月時点", "updated": "2026-12-10", "rates": [{"id": "flat", "bank": "フラット35", "plan": "買取型・21〜35年・融資率9割以下", "kind": "固定", "maxY": 35, "rate": 3.85, "asOf": "2026-12-01", "note": "全期間固定・団信込み（12月の最低金利）", "url": "https://news.web.nhk/newsweb/na/nd-20261201de84310"}, {"id": "ja1", "bank": "JA晴れの国岡山", "plan": "変動・手数料定率型", "kind": "変動", "rate": 1.25, "asOf": "2026-11-10", "check": true, "note": "11/10〜12/9申込分の値。12月分は未確認。取引3項目以上が条件", "url": "https://www.ja-hareoka.or.jp/jabank/loan/kinri.php"}, {"id": "ja2", "bank": "JA晴れの国岡山", "plan": "変動・通常型", "kind": "変動", "rate": 1.425, "asOf": "2026-11-10", "check": true, "note": "11/10〜12/9申込分の値。12月分は未確認。取引3項目以上が条件", "url": "https://www.ja-hareoka.or.jp/jabank/loan/kinri.php"}, {"id": "tomato", "bank": "トマト銀行", "plan": "変動・スーパー住宅ローン", "kind": "変動", "rate": 1.3, "asOf": "2026-12-01", "note": "最優遇の場合（審査により〜1.55%）。保証料別。基準3.625%", "url": "https://www.tomatobank.co.jp/personal/loan/home/index.html"}, {"id": "chugin1", "bank": "中国銀行", "plan": "変動・手数料定率タイプ", "kind": "変動", "rate": 1.6, "asOf": "2026-12-01", "note": "12月借入分。手数料 融資額×2.2%+3.3万円。店頭3.625%", "url": "https://www.chugin.co.jp/personal/service/housingloan/rate/"}, {"id": "chugin2", "bank": "中国銀行", "plan": "変動・通常（保証料込み）", "kind": "変動", "rate": 1.85, "asOf": "2026-12-01", "note": "12月借入分", "url": "https://www.chugin.co.jp/personal/service/housingloan/rate/"}, {"id": "chuginL1", "bank": "中国銀行", "plan": "長期固定・手数料定率タイプ", "kind": "固定", "rate": 3.45, "asOf": "2026-12-01", "note": "12月借入分。全期間固定。手数料 融資額×2.2%+3.3万円", "url": "https://www.chugin.co.jp/personal/service/housingloan/rate/"}, {"id": "chuginL2", "bank": "中国銀行", "plan": "長期固定・通常（保証料込み）", "kind": "固定", "rate": 3.7, "asOf": "2026-12-01", "note": "12月借入分。全期間固定", "url": "https://www.chugin.co.jp/personal/service/housingloan/rate/"}]};
+let RATE_VER = FALLBACK.version, RATE_LABEL = FALLBACK.label, RATE_UPDATED = FALLBACK.updated;
+const RATES = FALLBACK.rates.map(r => ({ ...r }));
+const PUBLISHED = {}; RATES.forEach(r => PUBLISHED[r.id] = r.rate);
+const CAP = { nintei:[4500,5000], zeh:[3500,4500], sho:[2000,3000], none:[0,0] };
+const HT = { nintei:"認定住宅", zeh:"ZEH水準", sho:"省エネ基準", none:"" };
+const FIELDS = ["amt","rate","yrs","bon","inc","inc2","ht","kid","cust"];
+const KEY = "loanSim.v3";
+let sel = "chugin1";
+
+try {
+  const s = JSON.parse(localStorage.getItem(KEY) || "null");
+  if (s) {
+    FIELDS.forEach(k => { if (s[k] !== undefined) { if (k === "kid") $(k).checked = s[k]; else $(k).value = s[k]; } });
+    if (s.rateVer === RATE_VER && s.rates) RATES.forEach(r => { if (s.rates[r.id] > 0) r.rate = s.rates[r.id]; });
+    sel = s.sel === undefined ? sel : s.sel;
+  }
+} catch(e) {}
+$("amtR").value = $("amt").value;
+
+const yen = v => Math.round(v).toLocaleString("ja-JP");
+const man = v => Math.round(v / 10000).toLocaleString("ja-JP");
+const pct = v => (Math.round(v * 1000) / 1000).toFixed(3).replace(/0$/, "");
+
+// 元利均等。ボーナス分は半年複利の別ローンとして計算（年2回）
+function calc(amtMan, bonMan, ratePct, yrs) {
+  const r = ratePct / 100, m = r / 12, h = r / 2, n = yrs * 12, k = yrs * 2;
+  const Lb = Math.min(Math.max(bonMan, 0), amtMan) * 10000, Lm = amtMan * 10000 - Lb;
+  const pay = m ? Lm * m / (1 - Math.pow(1 + m, -n)) : Lm / n;
+  const bpay = Lb ? (h ? Lb * h / (1 - Math.pow(1 + h, -k)) : Lb / k) : 0;
+  const bal = (L, i, N, t) => i ? L * (Math.pow(1 + i, N) - Math.pow(1 + i, t)) / (Math.pow(1 + i, N) - 1) : L * (1 - t / N);
+  const rows = [];
+  for (let y = 1; y <= yrs; y++) rows.push({ y, bal: bal(Lm, m, n, y * 12) + bal(Lb, h, k, y * 2) });
+  const total = pay * n + bpay * k;
+  return { pay, bpay, year: pay * 12 + bpay * 2, total, interest: total - amtMan * 10000, rows };
+}
+
+function read() {
+  const v = k => parseFloat($(k).value) || 0;
+  return { amt: Math.max(v("amt"), 1), rate: Math.max(v("rate"), 0), yrs: Math.min(Math.max(Math.round(v("yrs")), 1), 50),
+    bon: v("bon"), inc: v("inc"), inc2: Math.max(v("inc2"), 0), incAll: v("inc") + Math.max(v("inc2"), 0), ht: $("ht").value, kid: $("kid").checked, cust: $("cust").value.trim(), staff: $("staff").value.trim() };
+}
+
+function model() {
+  const p = read(), c = calc(p.amt, p.bon, p.rate, p.yrs);
+  const cap = CAP[p.ht][p.kid ? 1 : 0] * 10000;
+  const ded = p.ht === "none" ? [] : c.rows.slice(0, 13).map(r => Math.min(r.bal, cap) * 0.007);
+  const dedSum = ded.reduce((a, b) => a + b, 0);
+  const ratio = p.incAll > 0 ? c.year / (p.incAll * 10000) * 100 : null;
+  const cur = RATES.find(r => r.id === sel);
+  const label = cur ? `${cur.bank}　${cur.plan}` : "手入力の金利";
+  const board = RATES.map(r => { const capped = !!(r.maxY && p.yrs > r.maxY); return { ...r, capped, c: calc(p.amt, p.bon, r.rate, capped ? r.maxY : p.yrs) }; });
+  return { p, c, ded, dedSum, ratio, label, board };
+}
+
+function save() {
+  try {
+    const p = read(), rates = {};
+    RATES.forEach(r => { if (r.rate !== PUBLISHED[r.id]) rates[r.id] = r.rate; });
+    localStorage.setItem(KEY, JSON.stringify({ ...p, amt:$("amt").value, rate:$("rate").value, yrs:$("yrs").value, bon:$("bon").value, inc:$("inc").value, inc2:$("inc2").value, sel, rates, rateVer: RATE_VER }));
+  } catch(e) {}
+}
+
+function ratioPill(ratio) {
+  if (ratio === null) return "";
+  const [t, c] = ratio <= 25 ? ["ゆとり", "var(--ok)"] : ratio <= 35 ? ["標準", "var(--warn)"] : ["重め", "var(--bad)"];
+  return `<span class="pill" style="--pc:${c}">${t}</span>`;
+}
+
+function renderBoard(M) {
+  const minVar = Math.min(...RATES.filter(r => r.kind === "変動" && !r.check).map(r => r.rate));
+  $("board").innerHTML = `<table><thead><tr><th>金融機関・プラン</th><th>金利（年）</th><th>毎月の返済額</th><th></th></tr></thead><tbody>` +
+    M.board.map(r => `<tr class="${r.id === sel ? "sel" : ""}" data-id="${r.id}">
+      <td><b>${r.bank}${r.check ? `<span class="pill" style="--pc:var(--bad)">要確認</span>` : ""}${r.kind === "変動" && !r.check && r.rate === minVar ? `<span class="pill" style="--pc:var(--accent)">変動 最安</span>` : ""}${r.kind === "固定" ? `<span class="pill" style="--pc:var(--fix)">全期間固定</span>` : ""}</b>
+        <span class="plan">${r.plan}</span><br><span class="note">${r.note}（${fmtD(r.asOf)}時点）　<a href="${r.url}" target="_blank" rel="noopener">公表元</a></span></td>
+      <td><input type="number" id="r_${r.id}" data-rid="${r.id}" min="0" max="15" step="0.005" value="${r.rate}" aria-label="${r.bank} ${r.plan} の金利"> <span class="u">%</span></td>
+      <td><span class="pay" id="p_${r.id}"></span></td>
+      <td><button type="button" class="pick" data-pick="${r.id}">${r.id === sel ? "計算中" : "この金利で計算"}</button></td></tr>`).join("") + `</tbody></table>`;
+  boardPays(M);
+}
+function boardPays(M) {
+  M.board.forEach(r => { $("p_" + r.id).innerHTML = `${yen(r.c.pay)}円` + (r.c.bpay ? `<br><span class="note">ボーナス月 +${yen(r.c.bpay)}円</span>` : "") + (r.capped ? `<br><span class="note">※最長${r.maxY}年で計算</span>` : ""); });
+}
+
+function fmtD(d) { if (!d) return ""; const [y, m, dd] = d.split("-").map(Number); return `${y}年${m}月${dd}日`; }
+function rateStatus() {
+  $("boardH").textContent = `金利一覧（${RATE_LABEL}）`;
+  const st = $("rateStat"), chk = RATES.some(r => r.check);
+  st.textContent = `${fmtD(RATE_UPDATED)}更新${chk ? "・一部要確認" : ""}。`;
+  st.className = chk ? "warn" : "";
+  $("resetRates").hidden = !RATES.some(r => r.rate !== PUBLISHED[r.id]);
+}
+function render(full) {
+  const M = model(), { p, c } = M;
+  rateStatus();
+  save();
+  $("using").textContent = `${M.label}（年${pct(p.rate)}%・${p.yrs}年）`;
+  $("oPay").innerHTML = `${yen(c.pay)}<span>円</span>`;
+  $("oSide").innerHTML = c.bpay
+    ? `<div><div class="lbl">ボーナス月の加算（年2回）</div><div class="mid">+${yen(c.bpay)}<span>円</span></div></div>
+       <div><div class="lbl">ボーナス月の支払い合計</div><div class="mid">${yen(c.pay + c.bpay)}<span>円</span></div></div>`
+    : `<div><div class="lbl">ボーナス払い</div><div class="mid" style="font-family:var(--jp);font-size:18px">なし（毎月同じ額）</div></div>`;
+  const over = p.bon > p.amt * 0.5;
+  $("bonNote").className = "hint" + (over ? " warn" : "");
+  $("bonNote").textContent = over ? "ボーナス分が借入額の50%を超えています。多くの銀行は50%まで、フラット35は40%までです。" : "0のままならボーナス払いなし。年2回（6か月ごと）で計算します。";
+  $("incNote").textContent = p.inc2 > 0 ? `合算年収 ${yen(p.incAll)}万円で返済比率を計算します。` : "";
+  $("stats").innerHTML =
+    `<div><dt>年間の返済額</dt><dd>${man(c.year)}<small>万円</small></dd></div>
+     <div><dt>総返済額</dt><dd>${man(c.total)}<small>万円</small></dd></div>
+     <div><dt>うち利息</dt><dd>${man(c.interest)}<small>万円</small></dd></div>` +
+    (M.ratio !== null ? `<div><dt>返済比率（${p.inc2 > 0 ? "合算年収" : "年収"}比）</dt><dd>${M.ratio.toFixed(1)}<small>%</small>${ratioPill(M.ratio)}</dd></div>` : `<div><dt>返済比率</dt><dd><small>年収を入れると表示</small></dd></div>`) +
+    (M.ded.length ? `<div><dt>住宅ローン減税 13年合計</dt><dd>約${man(M.dedSum)}<small>万円</small></dd></div>` : "");
+  if (full) renderBoard(M); else boardPays(M);
+  $("sched").innerHTML = `<table><thead><tr><th>年目</th><th>年間返済額</th><th>年末残高</th><th>減税額（概算）</th></tr></thead><tbody>` +
+    c.rows.map((r, i) => `<tr class="${i < M.ded.length ? "ded" : ""}"><td>${r.y}</td><td>${man(c.year)}万円</td><td>${man(r.bal)}万円</td><td>${i < M.ded.length ? yen(M.ded[i]) + "円" : "—"}</td></tr>`).join("") + `</tbody></table>`;
+}
+
+$("form").addEventListener("input", e => {
+  if (e.target.id === "amtR") $("amt").value = $("amtR").value;
+  if (e.target.id === "amt") $("amtR").value = $("amt").value;
+  if (e.target.id === "rate" && sel) { sel = null; render(true); return; }
+  render(false);
+});
+$("form").addEventListener("submit", e => e.preventDefault());
+$("board").addEventListener("click", e => {
+  const b = e.target.closest("[data-pick]"); if (!b) return;
+  sel = b.dataset.pick; $("rate").value = RATES.find(r => r.id === sel).rate; render(true);
+});
+$("board").addEventListener("input", e => {
+  const id = e.target.dataset.rid; if (!id) return;
+  const v = parseFloat(e.target.value); if (!(v >= 0)) return;
+  RATES.find(r => r.id === id).rate = v;
+  if (id === sel) $("rate").value = v;
+  render(false);
+});
+$("board").addEventListener("change", e => { if (e.target.dataset.rid) render(true); });
+
+/* ---------- A4シート（canvas → JPEG → PDF） ---------- */
+const FONT = '"BIZ UDPGothic","Hiragino Sans","Yu Gothic","Noto Sans CJK JP",sans-serif';
+const INK = "#231815", SUB = "#6A5D57", LINE = "#D9C9BF", ACC = "#D54827", SOFT = "#FBEDE5";
+
+const logoImg = new Image(); logoImg.src = $("logo").src;
+function drawSheet(ctx, M, used) {
+  const { p, c } = M, L = 16, R = 194, W = R - L;
+  const T = (s, x, y, o = {}) => {
+    s = String(s); used.push(s);
+    let size = o.size || 3.4;
+    ctx.font = `${o.bold ? 700 : 400} ${size}px ${FONT}`;
+    if (o.max) while (ctx.measureText(s).width > o.max && size > 2) { size -= 0.1; ctx.font = `${o.bold ? 700 : 400} ${size}px ${FONT}`; }
+    ctx.fillStyle = o.color || INK; ctx.textAlign = o.align || "left"; ctx.textBaseline = "alphabetic";
+    ctx.fillText(s, x, y);
+  };
+  const HL = (y, x1 = L, x2 = R, col = LINE, w = 0.2) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(x2, y); ctx.stroke(); };
+  const H = (s, y) => { ctx.fillStyle = ACC; ctx.fillRect(L, y - 3.4, 1.2, 4.2); T(s, L + 3, y, { size: 3.8, bold: true }); };
+  const d = new Date();
+
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, 210, 297);
+  if (logoImg.complete && logoImg.naturalWidth) ctx.drawImage(logoImg, L, 8, 38.25, 8.5);
+  T("住宅ローン 返済シミュレーション", L, 27, { size: 7, bold: true });
+  T(`作成日　${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`, R, 19, { size: 3.2, align: "right", color: SUB });
+  if (p.staff) T(`担当　${p.staff}`, R, 25, { size: 3.4, align: "right" });
+  HL(31, L, R, ACC, 0.7);
+
+  T(p.cust ? `${p.cust} 様` : "様", p.cust ? L : L + 62, 43, { size: 5.4, bold: true, max: 120 });
+  if (!p.cust) HL(44.5, L, L + 60, INK, 0.25);
+
+  H("ご計画の条件", 56);
+  const kv = [["借入額", `${yen(p.amt)}万円`, "返済期間", `${p.yrs}年（${p.yrs * 12}回）`],
+              ["金利", `年${pct(p.rate)}%`, "金利タイプ", M.label],
+              ["ボーナス返済分", p.bon > 0 ? `${yen(Math.min(p.bon, p.amt))}万円` : "なし", "年収（税込）", p.incAll > 0 ? (p.inc2 > 0 ? `合算 ${yen(p.incAll)}万円（${yen(p.inc)}＋${yen(p.inc2)}）` : `${yen(p.inc)}万円`) : "—"]];
+  HL(60);
+  kv.forEach((r, i) => {
+    const y = 60 + i * 9;
+    ctx.fillStyle = "#F6EEE9"; ctx.fillRect(L, y, 30, 9); ctx.fillRect(L + W / 2, y, 30, 9);
+    T(r[0], L + 2, y + 5.9, { size: 3.1, color: SUB }); T(r[1], L + 33, y + 6, { size: 3.8, bold: true });
+    T(r[2], L + W / 2 + 2, y + 5.9, { size: 3.1, color: SUB }); T(r[3], L + W / 2 + 33, y + 6, { size: 3.8, bold: true, max: W / 2 - 35 });
+    HL(y + 9);
+  });
+
+  H("ご返済額", 98);
+  ctx.fillStyle = SOFT; ctx.fillRect(L, 102, W, 36);
+  T("毎月の返済額", L + 6, 111, { size: 3.6, color: SUB });
+  T(yen(c.pay), L + 6, 129, { size: 17, bold: true });
+  ctx.font = `700 17px ${FONT}`; const wPay = ctx.measureText(yen(c.pay)).width;
+  T("円", L + 8 + wPay, 129, { size: 5 });
+  ctx.strokeStyle = "#E8C9BB"; ctx.lineWidth = 0.3; ctx.beginPath(); ctx.moveTo(L + 100, 107); ctx.lineTo(L + 100, 133); ctx.stroke();
+  if (c.bpay) {
+    T("ボーナス月の加算（年2回）", L + 106, 111, { size: 3.2, color: SUB });
+    T(`+${yen(c.bpay)}円`, R - 6, 118.5, { size: 6.5, bold: true, align: "right" });
+    T("ボーナス月の支払い合計", L + 106, 126, { size: 3.2, color: SUB });
+    T(`${yen(c.pay + c.bpay)}円`, R - 6, 133.5, { size: 6.5, bold: true, align: "right" });
+  } else {
+    T("ボーナス払い", L + 106, 111, { size: 3.2, color: SUB });
+    T("なし（毎月同じ額）", L + 106, 122, { size: 5, bold: true });
+  }
+
+  const st = [["年間の返済額", `${man(c.year)}万円`], ["総返済額", `${man(c.total)}万円`], ["うち利息", `${man(c.interest)}万円`],
+              [p.inc2 > 0 ? "返済比率（合算年収比）" : "返済比率（年収比）", M.ratio !== null ? `${M.ratio.toFixed(1)}%` : "—"]];
+  st.forEach((s, i) => {
+    const x = L + i * (W / 4);
+    HL(144, x, x + W / 4 - 3, LINE, 0.5);
+    T(s[0], x, 149.5, { size: 3, color: SUB }); T(s[1], x, 157, { size: 5.2, bold: true });
+  });
+  if (M.ded.length) T(`住宅ローン減税（13年間の合計・概算）　約${man(M.dedSum)}万円　［${HT[p.ht]}${p.kid ? "・子育て/若者夫婦世帯" : ""}、2026年入居］`, L, 166, { size: 3.2, max: W });
+
+  H(`同じ条件での金利比較（${RATE_LABEL}）`, 179);
+  const cols = [L + 2, 128, 162, R - 2];
+  ctx.fillStyle = "#F6EEE9"; ctx.fillRect(L, 183, W, 7);
+  T("金融機関・プラン", cols[0], 187.8, { size: 3, color: SUB });
+  T("金利（年）", cols[1], 187.8, { size: 3, color: SUB, align: "right" });
+  T("毎月の返済額", cols[2], 187.8, { size: 3, color: SUB, align: "right" });
+  T("ボーナス月の加算", cols[3], 187.8, { size: 3, color: SUB, align: "right" });
+  const rh = Math.min(7.5, 48 / M.board.length), fz = Math.max(rh / 7.5, 0.82);
+  M.board.forEach((r, i) => {
+    const y = 190 + i * rh, by = y + rh * 0.69;
+    if (r.id === sel) { ctx.fillStyle = SOFT; ctx.fillRect(L, y, W, rh); }
+    T(r.bank, cols[0], by, { size: 3.5 * fz, bold: true });
+    T(r.plan + (r.capped ? `（${r.maxY}年で計算）` : "") + (r.check ? "（要確認）" : ""), cols[0] + 34, by, { size: 2.9 * fz, color: SUB, max: 60 });
+    T(`${pct(r.rate)}%`, cols[1], by, { size: 3.8 * fz, bold: true, align: "right" });
+    T(`${yen(r.c.pay)}円`, cols[2], by, { size: 3.8 * fz, bold: true, align: "right" });
+    T(r.c.bpay ? `+${yen(r.c.bpay)}円` : "—", cols[3], by, { size: 3.6 * fz, align: "right" });
+    HL(y + rh);
+  });
+
+  H("残高の推移", 246);
+  const ys = []; for (let y = 5; y < p.yrs; y += 5) ys.push(y); ys.push(p.yrs);
+  const pts = ys.length > 8 ? ys.filter((y, i) => i % 2 === 1 || y === p.yrs) : ys;
+  const cw = W / (pts.length + 1);
+  ctx.fillStyle = "#F6EEE9"; ctx.fillRect(L, 250, W, 6.5);
+  T("経過", L + 2, 254.5, { size: 3, color: SUB }); T("年末残高", L + 2, 261.3, { size: 3, color: SUB });
+  pts.forEach((y, i) => {
+    const x = L + cw * (i + 2) - 2;
+    T(`${y}年`, x, 254.5, { size: 3, color: SUB, align: "right" });
+    T(`${man(c.rows[y - 1].bal)}万円`, x, 261.5, { size: 3.4, bold: true, align: "right" });
+  });
+  HL(263.5);
+
+  ["※元利均等返済の概算です。事務手数料・保証料・団信の上乗せ金利は含みません。ボーナス返済は年2回（6か月ごと）で計算しています。",
+   "※変動金利は金利が変わらない前提です。金利が上がると返済額も増えます。",
+   "※金利は各金融機関の公表値で、審査や取引条件により変わります。実際にお借入れする時点の金利が適用されます。",
+   "※住宅ローン減税は年末残高（限度額まで）×0.7%の概算で、実際は所得税・住民税の納税額が上限です。"]
+    .forEach((s, i) => T(s, L, 270 + i * 4.2, { size: 2.6, color: SUB, max: W }));
+}
+
+async function sheetCanvas(M) {
+  const PXW = 1654, PXH = 2339, k = PXW / 210;
+  const dry = document.createElement("canvas").getContext("2d"), used = [];
+  drawSheet(dry, M, used);
+  const text = [...new Set(used.join(""))].join("");
+  try { await Promise.race([Promise.all([document.fonts.load(`400 10px "BIZ UDPGothic"`, text), document.fonts.load(`700 10px "BIZ UDPGothic"`, text)]), new Promise(r => setTimeout(r, 4000))]); } catch(e) {}
+  const cv = document.createElement("canvas"); cv.width = PXW; cv.height = PXH;
+  const ctx = cv.getContext("2d"); ctx.scale(k, k);
+  drawSheet(ctx, M, []);
+  return cv;
+}
+
+function makePdf(jpeg, w, h) {
+  const enc = new TextEncoder(), parts = [], off = []; let len = 0;
+  const push = d => { const b = typeof d === "string" ? enc.encode(d) : d; parts.push(b); len += b.length; };
+  const obj = (n, s) => { off[n] = len; push(`${n} 0 obj\n${s}\nendobj\n`); };
+  push("%PDF-1.4\n");
+  obj(1, "<< /Type /Catalog /Pages 2 0 R >>");
+  obj(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+  obj(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>");
+  off[4] = len;
+  push(`4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`);
+  push(jpeg); push("\nendstream\nendobj\n");
+  const cs = "q 595.28 0 0 841.89 0 0 cm /Im0 Do Q";
+  obj(5, `<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`);
+  const xref = len;
+  push("xref\n0 6\n0000000000 65535 f \n" + [1,2,3,4,5].map(n => String(off[n]).padStart(10, "0") + " 00000 n \n").join("") + `trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+  return new Blob(parts, { type: "application/pdf" });
+}
+
+const IN_VIEWER = !!(window.claude && window.claude.use);
+const IS_TOUCH = /iPhone|iPad|iPod|Android/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+$("prbtn").hidden = IN_VIEWER;
+$("prbtn").addEventListener("click", async () => {
+  const stat = $("pstat"); stat.textContent = "A4シートを作成中…";
+  try {
+    const cv = await sheetCanvas(model()), img = $("printimg");
+    img.src = cv.toDataURL("image/jpeg", 0.93);
+    await img.decode();
+    stat.textContent = "";
+    window.print();
+  } catch (e) { stat.textContent = "A4シートを作成できませんでした。"; }
+});
+const dlReady = IN_VIEWER ? window.claude.use("downloads").catch(() => null) : Promise.resolve(null);
+$("pbtn").addEventListener("click", async () => {
+  const btn = $("pbtn"), stat = $("pstat");
+  btn.disabled = true; stat.textContent = "A4シートを作成中…";
+  try {
+    const M = model(), cv = await sheetCanvas(M);
+    const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", 0.93));
+    const pdf = makePdf(new Uint8Array(await blob.arrayBuffer()), cv.width, cv.height);
+    const d = new Date(), ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+    const fname = `住宅ローン試算_${M.p.cust ? M.p.cust.replace(/\s+/g, "") + "様_" : ""}${ymd}.pdf`;
+    const dl = await dlReady;
+    if (dl) await dl.save({ filename: fname, data: pdf });
+    else if (!IN_VIEWER && IS_TOUCH && navigator.canShare && navigator.canShare({ files: [new File([pdf], fname, { type: "application/pdf" })] })) {
+      try { await navigator.share({ files: [new File([pdf], fname, { type: "application/pdf" })] }); }
+      catch (e) { if (e && e.name === "AbortError") throw { code: "declined" }; throw e; }
+    }
+    else if (!IN_VIEWER) {
+      const a = document.createElement("a"), u = URL.createObjectURL(pdf);
+      a.href = u; a.download = fname; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(u), 60000);
+    } else throw { code: "unavailable" };
+    stat.textContent = IS_TOUCH ? "共有メニューから「プリント」か「ファイルに保存」を選べます。" : "PDFを保存しました。開いてA4で印刷できます。";
+    $("preview").hidden = true;
+  } catch (e) {
+    const code = e && e.code;
+    if (code === "declined") stat.textContent = "保存をキャンセルしました。";
+    else if (code === "rate_limited") stat.textContent = "少し待ってからもう一度押してください。";
+    else {
+      stat.textContent = "この画面では保存できません。下にA4シートを表示しました。";
+      try { const cv = await sheetCanvas(model()); $("pimg").src = cv.toDataURL("image/jpeg", 0.9); $("preview").hidden = false; } catch (e2) { stat.textContent = "A4シートを作成できませんでした。"; }
+    }
+  }
+  btn.disabled = false;
+});
+
+$("resetRates").addEventListener("click", () => {
+  RATES.forEach(r => r.rate = PUBLISHED[r.id]);
+  const cur = RATES.find(r => r.id === sel); if (cur) $("rate").value = cur.rate;
+  render(true);
+});
+async function loadRates() {
+  if (IN_VIEWER || !/^https?:$/.test(location.protocol)) return;
+  try {
+    const res = await fetch("rates.json?t=" + Date.now(), { cache: "no-store" });
+    if (!res.ok) throw 0;
+    const d = await res.json();
+    if (!d || !Array.isArray(d.rates) || !d.rates.length || !d.rates.every(r => r.id && r.bank && r.rate > 0)) throw 0;
+    let saved = null; try { saved = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) {}
+    RATE_VER = d.version; RATE_LABEL = d.label; RATE_UPDATED = d.updated;
+    for (const k in PUBLISHED) delete PUBLISHED[k];
+    RATES.splice(0, RATES.length, ...d.rates.map(r => ({ ...r })));
+    RATES.forEach(r => { PUBLISHED[r.id] = r.rate; if (saved && saved.rateVer === RATE_VER && saved.rates && saved.rates[r.id] > 0) r.rate = saved.rates[r.id]; });
+    if (sel && !RATES.find(r => r.id === sel)) sel = null;
+    const cur = RATES.find(r => r.id === sel); if (cur) $("rate").value = cur.rate;
+    render(true);
+  } catch (e) { /* offline: keep the embedded / previous values */ }
+}
+render(true);
+loadRates();
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+})();
+</script>
+
+</body>
+</html>
