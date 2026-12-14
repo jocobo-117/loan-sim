@@ -1,5 +1,5 @@
 // オフラインでも開けるようにする。画面と金利データは「通信できれば最新、できなければ前回分」
-const CACHE = "loan-sim-v1";
+const CACHE = "loan-sim-v2";
 const CORE = ["./", "index.html", "rates.json", "manifest.webmanifest", "icons/icon-192.png", "icons/apple-touch-icon.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {

@@ -162,9 +162,11 @@ details[open] summary{margin-bottom:10px}
     </fieldset>
 
     <fieldset>
-      <legend>印刷に入れる名前（任意）</legend>
+      <legend>印刷に入れる情報（任意）</legend>
       <div class="f" style="grid-template-columns:70px 1fr"><label for="cust">お客様名</label><div class="in"><input type="text" id="cust" maxlength="20" placeholder="例：山田 太郎"><span class="u">様</span></div></div>
-      <div class="f" style="grid-template-columns:70px 1fr"><label for="staff">担当</label><input type="text" id="staff" maxlength="20" value="小城"></div>
+      <div class="f" style="grid-template-columns:70px 1fr"><label for="area">店舗・エリア</label><input type="text" id="area" maxlength="24" placeholder="例：岡山展示場"></div>
+      <div class="f" style="grid-template-columns:70px 1fr"><label for="staff">担当</label><input type="text" id="staff" maxlength="20" placeholder="例：山田"></div>
+      <p class="hint">店舗名と担当はこの端末に記憶されます。</p>
     </fieldset>
   </form>
 
@@ -211,18 +213,21 @@ details[open] summary{margin-bottom:10px}
 <script>
 (() => {
 const $ = id => document.getElementById(id);
-const FALLBACK = {"version": "2026-12", "label": "2026年12月時点", "updated": "2026-12-10", "rates": [{"id": "flat", "bank": "フラット35", "plan": "買取型・21〜35年・融資率9割以下", "kind": "固定", "maxY": 35, "rate": 3.85, "asOf": "2026-12-01", "note": "全期間固定・団信込み（12月の最低金利）", "url": "https://news.web.nhk/newsweb/na/nd-20261201de84310"}, {"id": "ja1", "bank": "JA晴れの国岡山", "plan": "変動・手数料定率型", "kind": "変動", "rate": 1.25, "asOf": "2026-11-10", "check": true, "note": "11/10〜12/9申込分の値。12月分は未確認。取引3項目以上が条件", "url": "https://www.ja-hareoka.or.jp/jabank/loan/kinri.php"}, {"id": "ja2", "bank": "JA晴れの国岡山", "plan": "変動・通常型", "kind": "変動", "rate": 1.425, "asOf": "2026-11-10", "check": true, "note": "11/10〜12/9申込分の値。12月分は未確認。取引3項目以上が条件", "url": "https://www.ja-hareoka.or.jp/jabank/loan/kinri.php"}, {"id": "tomato", "bank": "トマト銀行", "plan": "変動・スーパー住宅ローン", "kind": "変動", "rate": 1.3, "asOf": "2026-12-01", "note": "最優遇の場合（審査により〜1.55%）。保証料別。基準3.625%", "url": "https://www.tomatobank.co.jp/personal/loan/home/index.html"}, {"id": "chugin1", "bank": "中国銀行", "plan": "変動・手数料定率タイプ", "kind": "変動", "rate": 1.6, "asOf": "2026-12-01", "note": "12月借入分。手数料 融資額×2.2%+3.3万円。店頭3.625%", "url": "https://www.chugin.co.jp/personal/service/housingloan/rate/"}, {"id": "chugin2", "bank": "中国銀行", "plan": "変動・通常（保証料込み）", "kind": "変動", "rate": 1.85, "asOf": "2026-12-01", "note": "12月借入分", "url": "https://www.chugin.co.jp/personal/service/housingloan/rate/"}, {"id": "chuginL1", "bank": "中国銀行", "plan": "長期固定・手数料定率タイプ", "kind": "固定", "rate": 3.45, "asOf": "2026-12-01", "note": "12月借入分。全期間固定。手数料 融資額×2.2%+3.3万円", "url": "https://www.chugin.co.jp/personal/service/housingloan/rate/"}, {"id": "chuginL2", "bank": "中国銀行", "plan": "長期固定・通常（保証料込み）", "kind": "固定", "rate": 3.7, "asOf": "2026-12-01", "note": "12月借入分。全期間固定", "url": "https://www.chugin.co.jp/personal/service/housingloan/rate/"}]};
+const FALLBACK = { version: "", label: "", updated: "", rates: [] };
+let RATE_LOADING = true;
 let RATE_VER = FALLBACK.version, RATE_LABEL = FALLBACK.label, RATE_UPDATED = FALLBACK.updated;
 const RATES = FALLBACK.rates.map(r => ({ ...r }));
 const PUBLISHED = {}; RATES.forEach(r => PUBLISHED[r.id] = r.rate);
 const CAP = { nintei:[4500,5000], zeh:[3500,4500], sho:[2000,3000], none:[0,0] };
 const HT = { nintei:"認定住宅", zeh:"ZEH水準", sho:"省エネ基準", none:"" };
-const FIELDS = ["amt","rate","yrs","bon","inc","inc2","ht","kid","cust"];
+const FIELDS = ["amt","rate","yrs","bon","inc","inc2","ht","kid","cust","area","staff"];
 const KEY = "loanSim.v3";
-let sel = "chugin1";
+let sel;
+let SAVED = null;
 
 try {
   const s = JSON.parse(localStorage.getItem(KEY) || "null");
+  SAVED = s;
   if (s) {
     FIELDS.forEach(k => { if (s[k] !== undefined) { if (k === "kid") $(k).checked = s[k]; else $(k).value = s[k]; } });
     if (s.rateVer === RATE_VER && s.rates) RATES.forEach(r => { if (s.rates[r.id] > 0) r.rate = s.rates[r.id]; });
@@ -251,7 +256,7 @@ function calc(amtMan, bonMan, ratePct, yrs) {
 function read() {
   const v = k => parseFloat($(k).value) || 0;
   return { amt: Math.max(v("amt"), 1), rate: Math.max(v("rate"), 0), yrs: Math.min(Math.max(Math.round(v("yrs")), 1), 50),
-    bon: v("bon"), inc: v("inc"), inc2: Math.max(v("inc2"), 0), incAll: v("inc") + Math.max(v("inc2"), 0), ht: $("ht").value, kid: $("kid").checked, cust: $("cust").value.trim(), staff: $("staff").value.trim() };
+    bon: v("bon"), inc: v("inc"), inc2: Math.max(v("inc2"), 0), incAll: v("inc") + Math.max(v("inc2"), 0), ht: $("ht").value, kid: $("kid").checked, cust: $("cust").value.trim(), area: $("area").value.trim(), staff: $("staff").value.trim() };
 }
 
 function model() {
@@ -270,7 +275,7 @@ function save() {
   try {
     const p = read(), rates = {};
     RATES.forEach(r => { if (r.rate !== PUBLISHED[r.id]) rates[r.id] = r.rate; });
-    localStorage.setItem(KEY, JSON.stringify({ ...p, amt:$("amt").value, rate:$("rate").value, yrs:$("yrs").value, bon:$("bon").value, inc:$("inc").value, inc2:$("inc2").value, sel, rates, rateVer: RATE_VER }));
+    localStorage.setItem(KEY, JSON.stringify({ ...p, amt:$("amt").value, rate:$("rate").value, yrs:$("yrs").value, bon:$("bon").value, inc:$("inc").value, inc2:$("inc2").value, area:$("area").value, staff:$("staff").value, sel, rates, rateVer: RATE_VER }));
   } catch(e) {}
 }
 
@@ -297,6 +302,13 @@ function boardPays(M) {
 
 function fmtD(d) { if (!d) return ""; const [y, m, dd] = d.split("-").map(Number); return `${y}年${m}月${dd}日`; }
 function rateStatus() {
+  if (!RATES.length) {
+    $("boardH").textContent = "金利一覧";
+    const st = $("rateStat"); st.className = "warn";
+    st.textContent = RATE_LOADING ? "金利データを読み込み中…" : "金利データを読み込めませんでした。通信できる状態で開き直してください。";
+    $("resetRates").hidden = true;
+    return;
+  }
   $("boardH").textContent = `金利一覧（${RATE_LABEL}）`;
   const st = $("rateStat"), chk = RATES.some(r => r.check);
   st.textContent = `${fmtD(RATE_UPDATED)}更新${chk ? "・一部要確認" : ""}。`;
@@ -371,7 +383,8 @@ function drawSheet(ctx, M, used) {
   if (logoImg.complete && logoImg.naturalWidth) ctx.drawImage(logoImg, L, 8, 38.25, 8.5);
   T("住宅ローン 返済シミュレーション", L, 27, { size: 7, bold: true });
   T(`作成日　${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`, R, 19, { size: 3.2, align: "right", color: SUB });
-  if (p.staff) T(`担当　${p.staff}`, R, 25, { size: 3.4, align: "right" });
+  const who = [p.area, p.staff ? `担当　${p.staff}` : ""].filter(Boolean).join("　");
+  if (who) T(who, R, 25, { size: 3.4, align: "right", max: 90 });
   HL(31, L, R, ACC, 0.7);
 
   T(p.cust ? `${p.cust} 様` : "様", p.cust ? L : L + 62, 43, { size: 5.4, bold: true, max: 120 });
@@ -538,8 +551,19 @@ $("resetRates").addEventListener("click", () => {
   const cur = RATES.find(r => r.id === sel); if (cur) $("rate").value = cur.rate;
   render(true);
 });
+function applySettings(st) {
+  st = st || {};
+  const has = k => SAVED && SAVED[k] !== undefined && SAVED[k] !== "";
+  if (!has("area") && st.area) $("area").value = st.area;
+  if (!has("staff") && st.staff) $("staff").value = st.staff;
+  if (sel === undefined) {
+    const first = RATES.find(r => r.id === st.defaultSelect) || RATES[0];
+    sel = first ? first.id : null;
+    if (first && !(SAVED && SAVED.rate)) $("rate").value = first.rate;
+  }
+}
 async function loadRates() {
-  if (IN_VIEWER || !/^https?:$/.test(location.protocol)) return;
+  if (IN_VIEWER || !/^https?:$/.test(location.protocol)) { RATE_LOADING = false; render(true); return; }
   try {
     const res = await fetch("rates.json?t=" + Date.now(), { cache: "no-store" });
     if (!res.ok) throw 0;
@@ -551,9 +575,11 @@ async function loadRates() {
     RATES.splice(0, RATES.length, ...d.rates.map(r => ({ ...r })));
     RATES.forEach(r => { PUBLISHED[r.id] = r.rate; if (saved && saved.rateVer === RATE_VER && saved.rates && saved.rates[r.id] > 0) r.rate = saved.rates[r.id]; });
     if (sel && !RATES.find(r => r.id === sel)) sel = null;
+    applySettings(d.settings);
     const cur = RATES.find(r => r.id === sel); if (cur) $("rate").value = cur.rate;
-    render(true);
-  } catch (e) { /* offline: keep the embedded / previous values */ }
+  } catch (e) { /* offline and no cached copy */ }
+  RATE_LOADING = false;
+  render(true);
 }
 render(true);
 loadRates();

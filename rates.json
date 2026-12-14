@@ -1,4 +1,9 @@
 {
+  "settings": {
+    "area": "",
+    "staff": "小城",
+    "defaultSelect": "chugin1"
+  },
   "version": "2026-12",
   "label": "2026年12月時点",
   "updated": "2026-12-11",
